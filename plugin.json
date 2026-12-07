@@ -1,0 +1,12 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "gpt-orchestrator",
+  "displayName": "GPT Orchestrator",
+  "version": "1.0.0",
+  "description": "Multi-model orchestrator across GPT-6.2 Astra, GPT-6.2 Sol, and Gemini 4 Carbon for Google Antigravity.",
+  "author": {
+    "name": "gulee01"
+  },
+  "repository": "https://github.com/gulee01/gpt-orchestrator",
+  "license": "MIT"
+}
