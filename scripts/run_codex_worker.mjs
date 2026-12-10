@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * run_codex_worker.mjs
- * Headless runner for OpenAI Codex CLI workers (GPT-6.2 Astra, Sol, Terra, Luna, etc.)
+ * Headless runner for OpenAI Codex CLI workers (strictly GPT-6.2 Astra xhigh/max by default; Sol disabled by policy)
  * Designed to be invoked by Antigravity `gpt-worker` subagents under `gpt-orchestrator`.
  *
  * Handles on Windows/macOS/Linux:
@@ -90,6 +90,8 @@ function parseArgs(argv) {
     continueWorker: false,
     evalCmd: "",
     ephemeral: false,
+    allowSol: false,
+    allowLowerEffort: false,
     maxMessageChars: 6000,
     help: false,
   };
@@ -154,6 +156,12 @@ function parseArgs(argv) {
       case "--ephemeral":
         args.ephemeral = true;
         break;
+      case "--allow-sol":
+        args.allowSol = true;
+        break;
+      case "--allow-lower-effort":
+        args.allowLowerEffort = true;
+        break;
       case "--max-message-chars":
         args.maxMessageChars = Number(next()) || 6000;
         break;
@@ -175,10 +183,11 @@ Options:
   --list-models                 List available Codex GPT models & supported effort tiers
   --worker-id <id>              Logical worker identifier (default: worker-1)
   --role <role>                 main | moonshot | explorer | reviewer (default: main)
-  --model, -m <model>           Model slug or alias: astra (gpt-6.2-astra), sol (gpt-6.2-sol),
-                                terra (gpt-6.1-terra), luna (gpt-6-luna), or any Codex slug
-  --effort, -e <level>          low | medium | high | xhigh | max | ultra
-                                (default: max for moonshot, xhigh otherwise)
+  --model, -m <model>           Model slug or alias (default: gpt-6.2-astra; Sol is blocked unless --allow-sol)
+  --effort, -e <level>          xhigh | max (default: max for moonshot, xhigh otherwise;
+                                lower efforts on Astra auto-upgrade to xhigh unless --allow-lower-effort)
+  --allow-sol                   Explicit override allowing Sol only when directly requested by the user
+  --allow-lower-effort          Explicit override allowing low/medium/high effort on gpt-6.2-astra
   --sandbox, -s <mode>          read-only | workspace-write | danger-full-access
   --workdir, -C <dir>           Working directory (default: current directory)
   --isolate-worktree            Create/reuse an isolated Git worktree for --worker-id
@@ -232,22 +241,43 @@ function resolveCodexCommand() {
   return { cmd: "codex", prefixArgs: [], useShell: false };
 }
 
-function resolveModelAndEffort(rawModel, rawEffort, role, cachedModels) {
+function resolveModelAndEffort(rawModel, rawEffort, role, cachedModels, allowSol = false, allowLowerEffort = false) {
   const key = (rawModel || "gpt-6.2-astra").trim().toLowerCase();
   const resolvedModel = MODEL_ALIASES[key] || rawModel.trim();
 
+  if (/(^|[-_])sol($|[-_])/i.test(resolvedModel) && !allowSol) {
+    throw new Error(
+      `Model '${resolvedModel}' is disabled in gpt-orchestrator (Sol is blocked due to task refusal and instruction bypassing). Use '--model gpt-6.2-astra' with '--effort xhigh' or '--effort max' (pass '--allow-sol' only if the user explicitly requested Sol).`
+    );
+  }
+
   let desiredEffort = rawEffort || (role === "moonshot" ? "max" : "xhigh");
+  const notes = [];
+
+  if (
+    resolvedModel === "gpt-6.2-astra" &&
+    !allowLowerEffort &&
+    (desiredEffort === "low" || desiredEffort === "medium" || desiredEffort === "high")
+  ) {
+    notes.push(
+      `gpt-orchestrator enforces xhigh/max on gpt-6.2-astra; upgraded requested effort '${desiredEffort}' to 'xhigh'.`
+    );
+    desiredEffort = "xhigh";
+  }
+
   const modelMeta = cachedModels.find((m) => m.slug === resolvedModel);
-  let effortNote = null;
 
   if (modelMeta && Array.isArray(modelMeta.supported_reasoning_levels)) {
     const supported = modelMeta.supported_reasoning_levels.map((x) => x.effort);
     if (supported.length > 0 && !supported.includes(desiredEffort)) {
       const fallback = supported[supported.length - 1];
-      effortNote = `Requested effort '${desiredEffort}' not in [${supported.join(", ")}] for ${resolvedModel}; clamped to '${fallback}'.`;
+      notes.push(
+        `Requested effort '${desiredEffort}' not in [${supported.join(", ")}] for ${resolvedModel}; clamped to '${fallback}'.`
+      );
       desiredEffort = fallback;
     }
   }
+  const effortNote = notes.length > 0 ? notes.join(" ") : null;
   return { model: resolvedModel, effort: desiredEffort, effortNote };
 }
 
@@ -457,6 +487,15 @@ async function main() {
     return;
   }
 
+  const { model, effort, effortNote } = resolveModelAndEffort(
+    args.model,
+    args.effort,
+    args.role,
+    cachedModels,
+    args.allowSol,
+    args.allowLowerEffort
+  );
+
   const baseWorkdir = args.workdir;
   if (!fs.existsSync(baseWorkdir)) {
     throw new Error(`Working directory does not exist: ${baseWorkdir}`);
@@ -515,13 +554,6 @@ async function main() {
   }
 
   const finalPrompt = promptParts.join("\n\n---\n\n") + "\n";
-
-  const { model, effort, effortNote } = resolveModelAndEffort(
-    args.model,
-    args.effort,
-    args.role,
-    cachedModels
-  );
 
   const defaultSandbox =
     args.role === "explorer" || args.role === "reviewer" ? "read-only" : "workspace-write";

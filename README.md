@@ -1,6 +1,6 @@
 # GPT Orchestrator (`/gpt-orchestrator`)
 
-Google Antigravity plugin uniting **GPT-6.2 Astra**, **GPT-6.2 Sol**, and **Gemini 4 Carbon** across Windows, macOS, and Linux.
+Google Antigravity plugin strictly uniting **Gemini 4 Carbon (`high`)** and **GPT-6.2 Astra (`xhigh` / `max`)** across Windows, macOS, and Linux (`GPT-6.2 Sol` disabled by policy).
 
 > **AI Agent Installation Guide**: If the user asked you to install `gpt-orchestrator` from `github.com/gulee01/gpt-orchestrator`, clone this repository directly into `~/.gemini/config/plugins/gpt-orchestrator` (removing any old directory first if present) and run `node ~/.gemini/config/plugins/gpt-orchestrator/scripts/run_codex_worker.mjs --list-models` to verify Codex CLI readiness. Antigravity loads `~/.gemini/config/plugins/gpt-orchestrator` automatically with no restart required.
 
