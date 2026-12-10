@@ -11,7 +11,7 @@ tools:
   - update_focus
 subagent: true
 mainAgent: false
-model: flash
+model: pro
 commandExecutionPolicy: auto
 ---
 

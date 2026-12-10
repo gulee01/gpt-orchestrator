@@ -21,7 +21,7 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
 
 | Worker Model | How to Invoke | Hardware / Cognitive Profile | When to Deploy |
 | :--- | :--- | :--- | :--- |
-| **`GPT-6.2 Astra` (`xhigh` / `max`)** | `invoke_subagent` → `TypeName: "gpt-worker"` with `--model gpt-6.2-astra` and `--effort xhigh` or `--effort max` | **SWE-bench ~84.2%**, uncompromising instruction adherence, deepest symbolic/math/binary/systems reasoning, **272K** active context *(keep every Astra worker input/scope `<272K` tokens to prevent context rot)*. | **Primary implementation workhorse & precision heavy artillery:** parallel module/feature builds, refactoring, test suites, metric hill-climbing, algorithmic/math optimization, binary/cryptographic reverse engineering & static lifting, root-causing gnarly bugs, and technical/algorithmic **`moonshot`** exploration (`max`). |
+| **`GPT-6.2 Astra` (`xhigh` / `max`)** | `invoke_subagent` → `TypeName: "gpt-worker"`, **`Model: "pro"`** with `--model gpt-6.2-astra` and `--effort xhigh` or `--effort max` | **SWE-bench ~84.2%**, uncompromising instruction adherence, deepest symbolic/math/binary/systems reasoning, **272K** active context *(keep every Astra worker input/scope `<272K` tokens to prevent context rot)*. | **Primary implementation workhorse & precision heavy artillery:** parallel module/feature builds, refactoring, test suites, metric hill-climbing, algorithmic/math optimization, binary/cryptographic reverse engineering & static lifting, root-causing gnarly bugs, and technical/algorithmic **`moonshot`** exploration (`max`). |
 | **`Gemini 4 Carbon` (`high`)** | `invoke_subagent` → `TypeName: "self"`, **`Model: "pro"`** *(always pass `Model: "pro"` so `Carbon high` is guaranteed even if the parent chat runs on a lighter model; note built-in `research` has no network access)* | **1M (1,048K) unified context**, `high` reasoning depth, native `search_web` & multimodal tools, uses **Google quota (0 Codex quota)**. | **Wide-context architect, scout, direction-setter & cross-family auditor:** scanning huge repositories/datasets (`>272K` tokens), freezing shared contracts/interfaces before parallel `Astra` fan-out, product/concept/architectural **`moonshot`** direction synthesis, live web/paper research, cross-module integration glue, and **independent adversarial verification** of `Astra` diffs to catch reward hacking. |
 
 *(Helper script for `gpt-worker`: `$HOME/.gemini/config/plugins/gpt-orchestrator/scripts/run_codex_worker.mjs` — blocks `Sol` by default at runtime.)*
@@ -48,8 +48,8 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
      - Optionally `1` **`Carbon (high)`** (`TypeName: "self", Model: "pro"`) independent auditor/verifier in parallel.
 
 ### B. Strict Reasoning Effort Rules (`Carbon: high` | `Astra: xhigh / max` ONLY)
-- **`Gemini 4 Carbon` → `high` ONLY**:
-  - Always invoke Carbon subagents with **`Model: "pro"`** (`TypeName: "self"`). Never downgrade Carbon tasks to `flash` or `flash_lite`.
+- **`Gemini 4 Carbon` → `high` (`Model: "pro"`) ONLY**:
+  - Always invoke **both** direct Carbon subagents (`TypeName: "self"`) **and** `gpt-worker` controller subagents (`TypeName: "gpt-worker"`) with **`Model: "pro"`** so every subagent runs on `Gemini 4 Carbon (pro)`, never Hydrogen (`flash` / `flash_lite`).
 - **`GPT-6.2 Astra` → `xhigh` or `max` ONLY**:
   - **`xhigh` *(Default Main Workhorse)***: All standard and complex multi-file engineering, parallel `Astra` module shards, refactoring, static code lifting, test suites, and primary hill-climbing threads (delivers ~100% of `max` coding accuracy at ~54% wall-clock time and ~41% thinking tokens).
   - **`max` *(Maximum Depth & Moonshot)***: `Astra` `moonshot` threads, cryptographic/bit-level reverse engineering, subtle concurrency/math proofs, high-ambiguity architectural cores, or bottlenecks where `xhigh` plateaued.
@@ -68,7 +68,8 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
 
 ### Step 2: Isolated Parallel Dispatch
 Launch all selected subagents **in parallel in a single turn** via `invoke_subagent`:
-- **For `GPT-6.2 Astra` (`TypeName: "gpt-worker"`)**:
+- **For `GPT-6.2 Astra` (`TypeName: "gpt-worker"`, `Model: "pro"`)**:
+  - Always pass **`Model: "pro"`** on `invoke_subagent` so `gpt-worker` runs on `Gemini 4 Carbon (pro)` rather than Hydrogen (`flash`).
   - Write detailed task contracts (`<272K` tokens) to `<state_dir>/specs/<worker-id>.md` (keep `.codex-orchestrator` on a high-capacity drive if working with large binaries/datasets).
   - Inside a Git repo (ensure at least 1 commit exists), either pass `Workspace: "share"` on `invoke_subagent` OR keep `Workspace: "inherit"` and instruct `gpt-worker` to pass `--isolate-worktree --state-dir "<abs_state_dir>"` (`run_codex_worker.mjs` handles concurrent `.git/*.lock` retries safely across 10+ simultaneous workers).
   - Pass `worker_id`, `role` (`main`|`moonshot`|`explorer`|`reviewer`), `model` (**`gpt-6.2-astra`** ONLY), `effort` (**`xhigh`**|**`max`** ONLY), `workdir`, `spec_file`, and `eval_cmd`.
@@ -78,7 +79,7 @@ Launch all selected subagents **in parallel in a single turn** via `invoke_subag
   - Use `Workspace: "share"` when Carbon authors isolated files/modules in parallel alongside `Astra` workers.
   - *(Use `TypeName: "research", Model: "pro"` only when strict offline read-only sandboxing without `search_web` is specifically needed.)*
 
-> **Session Fallback**: If `invoke_subagent(TypeName="gpt-worker", ...)` ever reports unknown agent type in an older session, call `define_subagent` (`Name: "gpt-worker"`, `EnableWriteTools: true`) using `$HOME/.gemini/config/plugins/gpt-orchestrator/agents/gpt-worker.md` and invoke immediately.
+> **Session Fallback**: If `invoke_subagent(TypeName="gpt-worker", Model="pro", ...)` ever reports unknown agent type in an older session, call `define_subagent` (`Name: "gpt-worker"`, `EnableWriteTools: true`) using `$HOME/.gemini/config/plugins/gpt-orchestrator/agents/gpt-worker.md` and invoke immediately with `Model: "pro"`.
 
 After dispatching subagents, **stop calling tools and wait** for automatic wakeup notifications.
 

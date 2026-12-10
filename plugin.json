@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "gpt-orchestrator",
   "displayName": "GPT Orchestrator",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Multi-model orchestrator strictly uniting Gemini 4 Carbon (high) and GPT-6.2 Astra (xhigh / max) for Google Antigravity.",
   "author": {
     "name": "gulee01"
