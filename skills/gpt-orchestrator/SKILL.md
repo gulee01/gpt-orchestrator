@@ -21,8 +21,8 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
 
 | Worker Model | How to Invoke | Hardware / Cognitive Profile | When to Deploy |
 | :--- | :--- | :--- | :--- |
-| **`GPT-6.2 Astra` (`xhigh` / `max`)** | `invoke_subagent` → `TypeName: "gpt-worker"`, **`Model: "pro"`** with `--model gpt-6.2-astra` and `--effort xhigh` or `--effort max` | **SWE-bench ~84.2%**, uncompromising instruction adherence, deepest symbolic/math/binary/systems reasoning, **272K** active context *(keep every Astra worker input/scope `<272K` tokens to prevent context rot)*. | **Primary implementation workhorse & precision heavy artillery:** parallel module/feature builds, refactoring, test suites, metric hill-climbing, algorithmic/math optimization, binary/cryptographic reverse engineering & static lifting, root-causing gnarly bugs, and technical/algorithmic **`moonshot`** exploration (`max`). |
-| **`Gemini 4 Carbon` (`high`)** | `invoke_subagent` → `TypeName: "self"`, **`Model: "pro"`** *(always pass `Model: "pro"` so `Carbon high` is guaranteed even if the parent chat runs on a lighter model; note built-in `research` has no network access)* | **1M (1,048K) unified context**, `high` reasoning depth, native `search_web` & multimodal tools, uses **Google quota (0 Codex quota)**. | **Wide-context architect, scout, direction-setter & cross-family auditor:** scanning huge repositories/datasets (`>272K` tokens), freezing shared contracts/interfaces before parallel `Astra` fan-out, product/concept/architectural **`moonshot`** direction synthesis, live web/paper research, cross-module integration glue, and **independent adversarial verification** of `Astra` diffs to catch reward hacking. |
+| **`GPT-6.2 Astra` (`xhigh` / `max`)** | `invoke_subagent` → `TypeName: "gpt-worker"`, **`Model: "inherit"`** *(runs the `gpt-worker` relay/summarizer on `Carbon high` while executing `Astra` via `--model gpt-6.2-astra --effort xhigh` or `max`)* | **SWE-bench ~84.2%**, uncompromising instruction adherence, deepest symbolic/math/binary/systems reasoning, **272K** active context *(keep every Astra worker input/scope `<272K` tokens to prevent context rot)*. | **Primary implementation workhorse & precision heavy artillery:** parallel module/feature builds, refactoring, test suites, metric hill-climbing, algorithmic/math optimization, binary/cryptographic reverse engineering & static lifting, root-causing gnarly bugs, and technical/algorithmic **`moonshot`** exploration (`max`). |
+| **`Gemini 4 Carbon` (`high`)** | `invoke_subagent` → `TypeName: "self"`, **`Model: "inherit"`** *(inherits `Gemini 4 Carbon (High)` from the main session — NEVER pass `"pro"` or `"flash"`, which map to `Hydrogen` tiers!)* | **1M (1,048K) unified context**, `high` reasoning depth, native `search_web` & multimodal tools, uses **Google quota (0 Codex quota)**. | **Wide-context architect, scout, direction-setter & cross-family auditor:** scanning huge repositories/datasets (`>272K` tokens), freezing shared contracts/interfaces before parallel `Astra` fan-out, product/concept/architectural **`moonshot`** direction synthesis, live web/paper research, cross-module integration glue, and **independent adversarial verification** of `Astra` diffs to catch reward hacking. |
 
 *(Helper script for `gpt-worker`: `$HOME/.gemini/config/plugins/gpt-orchestrator/scripts/run_codex_worker.mjs` — blocks `Sol` by default at runtime.)*
 
@@ -44,12 +44,13 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
      - `2..K` **`Astra (main, xhigh)`** workers assigned distinct, non-overlapping technical directions
      - `1..2` **`Moonshot`** workers instructed to reject safe incrementalism:
        - **`Astra (moonshot, max)`** for bold algorithmic, mathematical, data-structure, or bit-level leaps
-       - **`Carbon (high)`** (`TypeName: "self", Model: "pro"`) when the Moonshot requires holistic product/game/system direction or `>272K` cross-repository synthesis
-     - Optionally `1` **`Carbon (high)`** (`TypeName: "self", Model: "pro"`) independent auditor/verifier in parallel.
+       - **`Carbon (high)`** (`TypeName: "self", Model: "inherit"`) when the Moonshot requires holistic product/game/system direction or `>272K` cross-repository synthesis
+     - Optionally `1` **`Carbon (high)`** (`TypeName: "self", Model: "inherit"`) independent auditor/verifier in parallel.
 
-### B. Strict Reasoning Effort Rules (`Carbon: high` | `Astra: xhigh / max` ONLY)
-- **`Gemini 4 Carbon` → `high` (`Model: "pro"`) ONLY**:
-  - Always invoke **both** direct Carbon subagents (`TypeName: "self"`) **and** `gpt-worker` controller subagents (`TypeName: "gpt-worker"`) with **`Model: "pro"`** so every subagent runs on `Gemini 4 Carbon (pro)`, never Hydrogen (`flash` / `flash_lite`).
+### B. Strict Reasoning Effort & Model Inheritance Rules (`Carbon: high` | `Astra: xhigh / max` ONLY)
+- **`Gemini 4 Carbon` → `high` (`Model: "inherit"`) ONLY**:
+  - In Antigravity's `invoke_subagent` API, `"flash"` and `"pro"` map to `Hydrogen` tiers (`gemini-4-hydrogen-tiered-high` / `xhigh`), whereas **`"inherit"`** (with `model:` omitted in `agents/gpt-worker.md`) inherits the parent chat's **`Gemini 4 Carbon (High)` (`gemini-4-carbon-high`)**.
+  - Therefore, ALWAYS pass **`Model: "inherit"`** (never `"pro"`, `"flash"`, or `"flash_lite"`) for **both** direct Carbon workers (`TypeName: "self"`) **and** `gpt-worker` relay/summarizer subagents (`TypeName: "gpt-worker"`).
 - **`GPT-6.2 Astra` → `xhigh` or `max` ONLY**:
   - **`xhigh` *(Default Main Workhorse)***: All standard and complex multi-file engineering, parallel `Astra` module shards, refactoring, static code lifting, test suites, and primary hill-climbing threads (delivers ~100% of `max` coding accuracy at ~54% wall-clock time and ~41% thinking tokens).
   - **`max` *(Maximum Depth & Moonshot)***: `Astra` `moonshot` threads, cryptographic/bit-level reverse engineering, subtle concurrency/math proofs, high-ambiguity architectural cores, or bottlenecks where `xhigh` plateaued.
@@ -71,18 +72,18 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
 
 ### Step 2: Atomic Roster Announcement & Isolated Parallel Dispatch (Same Turn!)
 In **one single atomic turn**, output the compact **Fleet Roster table** (`워커 ID | 모델 (역할 / effort) | 담당 파일 경계 또는 탐색 가설`) **AND simultaneously invoke** all selected subagents in parallel via `invoke_subagent`:
-- **For `GPT-6.2 Astra` (`TypeName: "gpt-worker"`, `Model: "pro"`)**:
-  - Always pass **`Model: "pro"`** on `invoke_subagent` so `gpt-worker` runs on `Gemini 4 Carbon (pro)` rather than Hydrogen (`flash`).
+- **For `GPT-6.2 Astra` (`TypeName: "gpt-worker"`, `Model: "inherit"`)**:
+  - Always pass **`Model: "inherit"`** on `invoke_subagent` (never `"pro"` or `"flash"`, which route to `Hydrogen`) so the `gpt-worker` relay/summarizer runs on **`Gemini 4 Carbon (high)`** while executing the actual task on **`GPT-6.2 Astra` (`xhigh` / `max`)** via `run_codex_worker.mjs`.
   - Point each worker to its `<272K`-token spec file `<state_dir>/specs/<worker-id>.md` (keep `.codex-orchestrator` on a high-capacity drive if working with large binaries/datasets).
   - Inside a Git repo (ensure at least 1 commit exists), either pass `Workspace: "share"` on `invoke_subagent` OR keep `Workspace: "inherit"` and instruct `gpt-worker` to pass `--isolate-worktree --state-dir "<abs_state_dir>"` (`run_codex_worker.mjs` handles concurrent `.git/*.lock` retries safely across 10+ simultaneous workers).
   - Pass `worker_id`, `role` (`main`|`moonshot`|`explorer`|`reviewer`), `model` (**`gpt-6.2-astra`** ONLY), `effort` (**`xhigh`**|**`max`** ONLY), `workdir`, `spec_file`, and `eval_cmd`.
-- **For `Gemini 4 Carbon (high)` (`TypeName: "self"`, `Model: "pro"`)**:
-  - Always pass **`Model: "pro"`** to enforce `Gemini 4 Carbon (high)`.
+- **For `Gemini 4 Carbon (high)` (`TypeName: "self"`, `Model: "inherit"`)**:
+  - Always pass **`Model: "inherit"`** (never `"pro"` or `"flash"`) to run directly on **`Gemini 4 Carbon (high)`**.
   - Use `Workspace: "inherit"` (with explicit read-only instructions) for `>272K` 1M-context codebase/data investigation, live web research (`search_web`), architectural planning, or independent adversarial diff verification.
   - Use `Workspace: "share"` when Carbon authors isolated files/modules in parallel alongside `Astra` workers.
-  - *(Use `TypeName: "research", Model: "pro"` only when strict offline read-only sandboxing without `search_web` is specifically needed.)*
+  - *(Use `TypeName: "research", Model: "inherit"` only when strict offline read-only sandboxing without `search_web` is specifically needed.)*
 
-> **Session Fallback**: If `invoke_subagent(TypeName="gpt-worker", Model="pro", ...)` ever reports unknown agent type in an older session, call `define_subagent` (`Name: "gpt-worker"`, `EnableWriteTools: true`) using `$HOME/.gemini/config/plugins/gpt-orchestrator/agents/gpt-worker.md` and invoke immediately with `Model: "pro"`.
+> **Session Fallback**: If `invoke_subagent(TypeName="gpt-worker", Model="inherit", ...)` ever reports unknown agent type in an older session, call `define_subagent` (`Name: "gpt-worker"`, `EnableWriteTools: true`) using `$HOME/.gemini/config/plugins/gpt-orchestrator/agents/gpt-worker.md` and invoke immediately with `Model: "inherit"`.
 
 **Only AFTER `invoke_subagent` (or an async background `run_command`) has actually been called and is actively running**, end your turn and wait for automatic wakeup notifications.
 

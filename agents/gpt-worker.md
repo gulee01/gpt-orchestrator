@@ -11,7 +11,6 @@ tools:
   - update_focus
 subagent: true
 mainAgent: false
-model: pro
 commandExecutionPolicy: auto
 ---
 
