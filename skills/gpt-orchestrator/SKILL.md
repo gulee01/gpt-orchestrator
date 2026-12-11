@@ -59,18 +59,21 @@ Unless the user explicitly requests another model by name in their prompt, **ONL
 
 ## 3. Execution Protocol
 
-### Step 1: Rapid Assessment, Interface Freeze & Roster Announcement
+> **CRITICAL — Zero Text-Only Phase-Transition Stall Rule (Loop-Continuity Guard)**
+> In Antigravity, emitting a response with **no tool calls** while **0 background tasks/subagents are running** immediately terminates execution (`RUN_STATE_IDLE`). Therefore:
+> 1. **Atomic Announce & Execute**: **NEVER** print a Fleet Roster table or a phase-transition message (e.g., *"이어서 ~에 착수합니다 / 병렬로 실행합니다"*) as a standalone text turn! You **MUST** emit the actual `invoke_subagent` / `run_command` / `send_message` / `edit_file` tool calls **in the exact same turn** as the announcement.
+> 2. **Last-Task Wakeup Check (Break Status-Report Inertia)**: While multiple background tasks/subagents are still `RUNNING`, brief text-only progress updates on intermediate completions are fine. However, the moment the **last** active background task or subagent finishes (**0 async tasks remaining**), you **MUST immediately call the next phase's first tool(s) in that same wakeup turn** — never output a text-only summary promising the next step, unless the entire user request is 100% complete.
+
+### Step 1: Rapid Assessment & Interface Freeze
 1. Inspect the workspace quickly (`read_file` / directory check) to determine coupling, context size (`<272K` vs `>272K`), Git status, and verification commands (`--eval-cmd`).
 2. For optimization/reverse-engineering tasks lacking an objective ruler, establish a deterministic verification/benchmark command *first* (preventing Goodhart's Law / `unknown_bytes` cheating).
-3. For parallel builds (`N >= 2`), write or freeze the shared interface/scaffold files first if they don't exist yet.
-4. **Always print a compact Fleet Roster table to the user right as you launch** so the user sees how many workers and which models/efforts are running:
-   `워커 ID | 모델 (역할 / effort) | 담당 파일 경계 또는 탐색 가설`
+3. For parallel builds (`N >= 2`), write or freeze the shared interface/scaffold files and `<state_dir>/specs/<worker-id>.md` contracts first if they don't exist yet.
 
-### Step 2: Isolated Parallel Dispatch
-Launch all selected subagents **in parallel in a single turn** via `invoke_subagent`:
+### Step 2: Atomic Roster Announcement & Isolated Parallel Dispatch (Same Turn!)
+In **one single atomic turn**, output the compact **Fleet Roster table** (`워커 ID | 모델 (역할 / effort) | 담당 파일 경계 또는 탐색 가설`) **AND simultaneously invoke** all selected subagents in parallel via `invoke_subagent`:
 - **For `GPT-6.2 Astra` (`TypeName: "gpt-worker"`, `Model: "pro"`)**:
   - Always pass **`Model: "pro"`** on `invoke_subagent` so `gpt-worker` runs on `Gemini 4 Carbon (pro)` rather than Hydrogen (`flash`).
-  - Write detailed task contracts (`<272K` tokens) to `<state_dir>/specs/<worker-id>.md` (keep `.codex-orchestrator` on a high-capacity drive if working with large binaries/datasets).
+  - Point each worker to its `<272K`-token spec file `<state_dir>/specs/<worker-id>.md` (keep `.codex-orchestrator` on a high-capacity drive if working with large binaries/datasets).
   - Inside a Git repo (ensure at least 1 commit exists), either pass `Workspace: "share"` on `invoke_subagent` OR keep `Workspace: "inherit"` and instruct `gpt-worker` to pass `--isolate-worktree --state-dir "<abs_state_dir>"` (`run_codex_worker.mjs` handles concurrent `.git/*.lock` retries safely across 10+ simultaneous workers).
   - Pass `worker_id`, `role` (`main`|`moonshot`|`explorer`|`reviewer`), `model` (**`gpt-6.2-astra`** ONLY), `effort` (**`xhigh`**|**`max`** ONLY), `workdir`, `spec_file`, and `eval_cmd`.
 - **For `Gemini 4 Carbon (high)` (`TypeName: "self"`, `Model: "pro"`)**:
@@ -81,9 +84,9 @@ Launch all selected subagents **in parallel in a single turn** via `invoke_subag
 
 > **Session Fallback**: If `invoke_subagent(TypeName="gpt-worker", Model="pro", ...)` ever reports unknown agent type in an older session, call `define_subagent` (`Name: "gpt-worker"`, `EnableWriteTools: true`) using `$HOME/.gemini/config/plugins/gpt-orchestrator/agents/gpt-worker.md` and invoke immediately with `Model: "pro"`.
 
-After dispatching subagents, **stop calling tools and wait** for automatic wakeup notifications.
+**Only AFTER `invoke_subagent` (or an async background `run_command`) has actually been called and is actively running**, end your turn and wait for automatic wakeup notifications.
 
 ### Step 3: Synthesis, Cross-Pollination & Adversarial Verification
-1. **Never dump raw Astra walls of text to the user.** Present a clean Korean summary table of worker outcomes, metrics, and key findings.
+1. **Never dump raw Astra walls of text to the user.** Present a clean Korean summary table of worker outcomes, metrics, and key findings — and if more phases remain, **attach the next phase's tool call(s) in the same turn**.
 2. **Multi-Turn Cross-Pollination (`send_message` + `--continue`)**: If a `moonshot` or parallel thread discovers a breakthrough, message the strongest `gpt-worker` subagent (`send_message`) to `--continue` (`codex exec resume`) its existing `Astra` session with that insight (escalating `--effort max` if needed).
 3. **Adversarial Audit & Integration**: Inspect diffs critically (rejecting shortcuts, stubbed tests, or unparsed byte skipping), integrate clean changes into the main workspace, run end-to-end verification, and clean up temporary worktrees once merged.
