@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * run_codex_worker.mjs
- * Headless runner for OpenAI Codex CLI workers (strictly GPT-6.2 Astra xhigh/max by default; Sol disabled by policy)
+ * Headless runner for OpenAI Codex CLI workers (strictly GPT-6.3 Astra xhigh/max by default; Sol disabled by policy)
  * Designed to be invoked by Antigravity `gpt-worker` subagents under `gpt-orchestrator`.
  *
  * Handles on Windows/macOS/Linux:
@@ -19,7 +19,10 @@ import os from "node:os";
 import path from "node:path";
 
 const MODEL_ALIASES = {
-  astra: "gpt-6.2-astra",
+  astra: "gpt-6.3-astra",
+  "astra-6.3": "gpt-6.3-astra",
+  "6.3-astra": "gpt-6.3-astra",
+  "gpt-6.3-astra": "gpt-6.3-astra",
   "astra-6.2": "gpt-6.2-astra",
   "6.2-astra": "gpt-6.2-astra",
   "gpt-6.2-astra": "gpt-6.2-astra",
@@ -77,7 +80,7 @@ function parseArgs(argv) {
     listModels: false,
     workerId: "worker-1",
     role: "main",
-    model: "gpt-6.2-astra",
+    model: "gpt-6.3-astra",
     effort: "",
     sandbox: "",
     workdir: process.cwd(),
@@ -183,11 +186,11 @@ Options:
   --list-models                 List available Codex GPT models & supported effort tiers
   --worker-id <id>              Logical worker identifier (default: worker-1)
   --role <role>                 main | moonshot | explorer | reviewer (default: main)
-  --model, -m <model>           Model slug or alias (default: gpt-6.2-astra; Sol is blocked unless --allow-sol)
+  --model, -m <model>           Model slug or alias (default: gpt-6.3-astra; Sol is blocked unless --allow-sol)
   --effort, -e <level>          xhigh | max (default: max for moonshot, xhigh otherwise;
                                 lower efforts on Astra auto-upgrade to xhigh unless --allow-lower-effort)
   --allow-sol                   Explicit override allowing Sol only when directly requested by the user
-  --allow-lower-effort          Explicit override allowing low/medium/high effort on gpt-6.2-astra
+  --allow-lower-effort          Explicit override allowing low/medium/high effort on Astra
   --sandbox, -s <mode>          read-only | workspace-write | danger-full-access
   --workdir, -C <dir>           Working directory (default: current directory)
   --isolate-worktree            Create/reuse an isolated Git worktree for --worker-id
@@ -218,15 +221,47 @@ function loadModelsCache() {
   }
 }
 
-function resolveCodexCommand() {
+function isVersionAtLeast(verStr, minTuple = [0, 177, 1]) {
+  const m = String(verStr || "").match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return false;
+  const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+  for (let i = 0; i < 3; i++) {
+    if (v[i] > minTuple[i]) return true;
+    if (v[i] < minTuple[i]) return false;
+  }
+  return true;
+}
+
+function readCodexPkgVersion(codexRoot) {
+  try {
+    const pkgPath = path.join(codexRoot, "package.json");
+    if (!fs.existsSync(pkgPath)) return "";
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    return pkg.version || "";
+  } catch {
+    return "";
+  }
+}
+
+function resolveCodexCommand(targetModel = "gpt-6.3-astra") {
+  const needs63Support = /6\.3/.test(targetModel);
   if (process.platform === "win32") {
     const npmRoots = [
       process.env.APPDATA ? path.join(process.env.APPDATA, "npm") : "",
       path.join(os.homedir(), "AppData", "Roaming", "npm"),
     ].filter(Boolean);
     for (const root of npmRoots) {
-      const codexJs = path.join(root, "node_modules", "@openai", "codex", "bin", "codex.js");
+      const codexRoot = path.join(root, "node_modules", "@openai", "codex");
+      const codexJs = path.join(codexRoot, "bin", "codex.js");
       if (fs.existsSync(codexJs)) {
+        const installedVer = readCodexPkgVersion(codexRoot);
+        if (needs63Support && installedVer && !isVersionAtLeast(installedVer, [0, 177, 1])) {
+          return {
+            cmd: "npx.cmd",
+            prefixArgs: ["-y", "@openai/codex@latest"],
+            useShell: true,
+          };
+        }
         return { cmd: process.execPath, prefixArgs: [codexJs] };
       }
     }
@@ -238,16 +273,23 @@ function resolveCodexCommand() {
     }
     return { cmd: "codex", prefixArgs: [], useShell: true };
   }
+  if (needs63Support) {
+    const verProbe = runSyncCommand("codex", ["--version"], process.cwd());
+    const verMatch = (verProbe.stdout || "").match(/(\d+\.\d+\.\d+)/);
+    if (verMatch && !isVersionAtLeast(verMatch[1], [0, 177, 1])) {
+      return { cmd: "npx", prefixArgs: ["-y", "@openai/codex@latest"], useShell: false };
+    }
+  }
   return { cmd: "codex", prefixArgs: [], useShell: false };
 }
 
 function resolveModelAndEffort(rawModel, rawEffort, role, cachedModels, allowSol = false, allowLowerEffort = false) {
-  const key = (rawModel || "gpt-6.2-astra").trim().toLowerCase();
+  const key = (rawModel || "gpt-6.3-astra").trim().toLowerCase();
   const resolvedModel = MODEL_ALIASES[key] || rawModel.trim();
 
   if (/(^|[-_])sol($|[-_])/i.test(resolvedModel) && !allowSol) {
     throw new Error(
-      `Model '${resolvedModel}' is disabled in gpt-orchestrator (Sol is blocked due to task refusal and instruction bypassing). Use '--model gpt-6.2-astra' with '--effort xhigh' or '--effort max' (pass '--allow-sol' only if the user explicitly requested Sol).`
+      `Model '${resolvedModel}' is disabled in gpt-orchestrator (Sol is blocked due to task refusal and instruction bypassing). Use '--model gpt-6.3-astra' with '--effort xhigh' or '--effort max' (pass '--allow-sol' only if the user explicitly requested Sol).`
     );
   }
 
@@ -255,12 +297,12 @@ function resolveModelAndEffort(rawModel, rawEffort, role, cachedModels, allowSol
   const notes = [];
 
   if (
-    resolvedModel === "gpt-6.2-astra" &&
+    /astra/i.test(resolvedModel) &&
     !allowLowerEffort &&
     (desiredEffort === "low" || desiredEffort === "medium" || desiredEffort === "high")
   ) {
     notes.push(
-      `gpt-orchestrator enforces xhigh/max on gpt-6.2-astra; upgraded requested effort '${desiredEffort}' to 'xhigh'.`
+      `gpt-orchestrator enforces xhigh/max on ${resolvedModel}; upgraded requested effort '${desiredEffort}' to 'xhigh'.`
     );
     desiredEffort = "xhigh";
   }
@@ -476,7 +518,7 @@ async function main() {
     console.log(
       JSON.stringify(
         {
-          default_model: "gpt-6.2-astra",
+          default_model: "gpt-6.3-astra",
           aliases: MODEL_ALIASES,
           available_models: visible,
         },
@@ -571,7 +613,7 @@ async function main() {
   const receiptPath = path.join(runDir, "receipt.json");
   fs.writeFileSync(promptPath, finalPrompt, "utf8");
 
-  const codexSpec = resolveCodexCommand();
+  const codexSpec = resolveCodexCommand(model);
   const cliArgs = ["exec"];
 
   if (resumeThreadId) {
